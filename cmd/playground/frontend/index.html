@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aura Desktop Playground</title>
+  <script src="/wails/runtime.js"></script>
+  <style>
+    :root { font-family: system-ui, -apple-system, sans-serif; color-scheme: dark; }
+    body { margin: 0; padding: 24px; background: #111318; color: #e8ecf1; }
+    h1 { margin: 0 0 16px; font-size: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card { background: #1a1e27; border: 1px solid #2a3140; border-radius: 10px; padding: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.05em; color: #9aa7bd; }
+    label { display: block; font-size: 12px; color: #9aa7bd; margin: 8px 0 4px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 6px; border: 1px solid #30384a; background: #111318; color: #e8ecf1; }
+    button { margin-top: 10px; padding: 8px 12px; border-radius: 6px; border: 0; background: #4c82fb; color: #fff; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #2d3545; }
+    ul { list-style: none; padding: 0; margin: 12px 0 0; font-size: 13px; }
+    li { padding: 6px 0; border-bottom: 1px solid #262c3a; }
+    #log { margin-top: 16px; font-family: ui-monospace, monospace; font-size: 12px; background: #0c0e12; border: 1px solid #252b38; border-radius: 8px; padding: 12px; min-height: 80px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Aura Desktop Playground</h1>
+  <div class="grid">
+    <section class="card">
+      <h2>Settings</h2>
+      <label for="theme">Theme</label>
+      <select id="theme">
+        <option value="dark">dark</option>
+        <option value="light">light</option>
+      </select>
+      <label for="greeting">Greeting</label>
+      <input id="greeting" type="text" />
+      <button id="saveSettings">Save Settings</button>
+    </section>
+
+    <section class="card">
+      <h2>SQLite Notes</h2>
+      <label for="noteText">New Note</label>
+      <input id="noteText" type="text" placeholder="Write a note..." />
+      <button id="addNote">Add Note</button>
+      <ul id="notesList"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Events &amp; Logs</h2>
+      <button id="emitToast">Emit Toast</button>
+      <button id="runProgress" class="secondary">Run Progress</button>
+      <button id="openLogs" class="secondary">Open Logs Folder</button>
+    </section>
+  </div>
+
+  <div id="log">Event log ready...</div>
+
+  <script>
+    const logEl = document.getElementById("log");
+    const appendLog = (line) => {
+      logEl.textContent = `[${new Date().toLocaleTimeString()}] ${line}\n` + logEl.textContent;
+    };
+
+    const call = (method, ...args) =>
+      window.wails.Call.ByName(`main.PlaygroundService.${method}`, ...args);
+
+    const renderNotes = (notes) => {
+      const ul = document.getElementById("notesList");
+      ul.innerHTML = "";
+      (notes || []).forEach((n) => {
+        const li = document.createElement("li");
+        li.textContent = `#${n.id} ${n.text}`;
+        ul.appendChild(li);
+      });
+    };
+
+    window.wails.Events.On("aura:notify", (ev) => {
+      const p = ev.data?.[0] ?? ev.data;
+      appendLog(`aura:notify [${p.level}] ${p.title}: ${p.message}`);
+    });
+
+    window.wails.Events.On("aura:progress", (ev) => {
+      const p = ev.data?.[0] ?? ev.data;
+      appendLog(`aura:progress [${p.id}] ${p.label}: ${p.current}/${p.total} (${Math.round(p.percent)}%) done=${p.done}`);
+    });
+
+    document.getElementById("saveSettings").onclick = async () => {
+      const theme = document.getElementById("theme").value;
+      const greeting = document.getElementById("greeting").value;
+      await call("SaveSettings", theme, greeting);
+    };
+
+    document.getElementById("addNote").onclick = async () => {
+      const input = document.getElementById("noteText");
+      if (!input.value.trim()) return;
+      const notes = await call("AddNote", input.value.trim());
+      input.value = "";
+      renderNotes(notes);
+    };
+
+    document.getElementById("emitToast").onclick = () => call("EmitSampleToast");
+    document.getElementById("runProgress").onclick = () => call("RunSampleProgress");
+    document.getElementById("openLogs").onclick = () => call("OpenLogsFolder");
+
+    (async () => {
+      try {
+        const cfg = await call("GetSettings");
+        document.getElementById("theme").value = cfg.theme;
+        document.getElementById("greeting").value = cfg.greeting;
+        const notes = await call("ListNotes");
+        renderNotes(notes);
+      } catch (err) {
+        appendLog(`init error: ${err}`);
+      }
+    })();
+  </script>
+</body>
+</html>
